@@ -1,12 +1,14 @@
 #include <bits/stdc++.h>
-using namespace std;
+#include "Decoders/IntegerDecoder.h"
+#include "Decoders/StringDecoder.h"
 
-// TODO (bencoding): implement per the lesson description.
+using namespace std;
 
 int main() {
     string line;
     while (getline(cin, line)) {
-        if (line.empty()) continue;
-        cout << "TODO" << "\n";
+        if (line.empty()) {
+            continue;
+        }
     }
 }
