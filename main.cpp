@@ -5,6 +5,7 @@
 #include <map>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 
 #include "Decoders/DictionaryDecoder.h"
 #include "Decoders/IntegerDecoder.h"
@@ -17,19 +18,20 @@
 
 using namespace std;
 
-static void skipSpaces(const string& data, size_t& pos) {
+static void skipSpaces(string_view data, size_t& pos) {
     while (pos < data.size() && isspace((unsigned char)data[pos])) {
         pos++;
     }
 }
 
-static string readQuoted(const string& data, size_t& pos) {
+static string readQuoted(string_view data, size_t& pos) {
     if (pos >= data.size() || data[pos] != '"') {
         throw invalid_argument("Expected a quoted string");
     }
     pos++;
     string result;
     while (pos < data.size() && data[pos] != '"') {
+        // "co\"w" -> co"w
         if (data[pos] == '\\' && pos + 1 < data.size()) {
             pos++;
         }
@@ -43,7 +45,7 @@ static string readQuoted(const string& data, size_t& pos) {
     return result;
 }
 
-static string encode(const string& data, size_t& pos) {
+static string encode(string_view data, size_t& pos) {
     skipSpaces(data, pos);
     if (pos >= data.size()) {
         throw invalid_argument("Expected a value");
@@ -103,28 +105,38 @@ static string encode(const string& data, size_t& pos) {
     if (pos == start || (pos == start + 1 && !isdigit((unsigned char)data[start]))) {
         throw invalid_argument("Expected a value");
     }
-    return IntegerEncoder::encode(stoll(data.substr(start, pos - start)));
+    return IntegerEncoder::encode(stoll(string(data.substr(start, pos - start))));
 }
 
-static string decode(const string& data) {
+static void decode(string_view data, string& out) {
     if (data.empty()) {
         throw invalid_argument("Nothing to decode");
     }
     size_t pos = 0;
     switch (data[0]) {
         case 'i':
-            return to_string(IntegerDecoder::decode(data, pos));
+            IntegerDecoder::decodeInto(data, pos, out);
+            break;
         case 'l':
-            return ListDecoder::decode(data, pos);
+            ListDecoder::decodeInto(data, pos, out);
+            break;
         case 'd':
-            return DictionaryDecoder::decode(data, pos);
+            DictionaryDecoder::decodeInto(data, pos, out);
+            break;
         default:
-            return "'" + StringDecoder::decode(data, pos) + "'";
+            out += '\'';
+            StringDecoder::decodeInto(data, pos, out);
+            out += '\'';
+            break;
     }
 }
 
 int main() {
+    ios::sync_with_stdio(false);
+    cin.tie(nullptr);
+
     string line;
+    string out;
     while (getline(cin, line)) {
         if (!line.empty() && line.back() == '\r') {
             line.pop_back();
@@ -132,20 +144,25 @@ int main() {
         if (line.empty()) {
             continue;
         }
-        size_t space = line.find(' ');
-        string command = line.substr(0, space);
-        string rest = space == string::npos ? "" : line.substr(space + 1);
+        string_view input(line);
+        size_t space = input.find(' ');
+        string_view command = input.substr(0, space);
+        string_view rest = space == string_view::npos ? string_view() : input.substr(space + 1);
         try {
             if (command == "DECODE") {
-                cout << decode(rest) << "\n";
+                out.clear();
+                out.reserve(rest.size() + 16);
+                decode(rest, out);
+                cout << out << "\n";
             } else if (command == "ENCODE") {
                 size_t typeEnd = rest.find(' ');
-                string type = rest.substr(0, typeEnd);
-                string value = typeEnd == string::npos ? "" : rest.substr(typeEnd + 1);
+                string_view type = rest.substr(0, typeEnd);
+                string_view value =
+                    typeEnd == string_view::npos ? string_view() : rest.substr(typeEnd + 1);
                 if (type == "int") {
-                    cout << IntegerEncoder::encode(stoll(value)) << "\n";
+                    cout << IntegerEncoder::encode(stoll(string(value))) << "\n";
                 } else if (type == "str") {
-                    cout << StringEncoder::encode(value) << "\n";
+                    cout << StringEncoder::encode(string(value)) << "\n";
                 } else {
                     size_t pos = 0;
                     cout << encode(value, pos) << "\n";

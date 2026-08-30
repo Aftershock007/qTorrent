@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 
 using namespace std;
 
@@ -18,9 +19,11 @@ public:
     //   'name'   3:bob                                 -> 'bob'                                        StringDecoder
     //   'files'  l3:abci7ee                            -> ['abc', 7]                                   ListDecoder
     //   'info'   d3:sha3:abc4:tagsl1:ai2ee3:numi9ee    -> {'sha': 'abc', 'tags': ['a', 2], 'num': 9}   DictionaryDecoder
-    static string decode(const string& data, size_t& pos);
+    static string decode(string_view data, size_t& pos);
 
-    static bool isValidBencodeDictionary(const string& data, size_t pos) {
+    static void decodeInto(string_view data, size_t& pos, string& out);
+
+    static bool isValidBencodeDictionary(string_view data, size_t pos) {
         try {
             decode(data, pos);
             return true;
@@ -32,32 +35,42 @@ public:
 
 #include "ListDecoder.h"
 
-inline string DictionaryDecoder::decode(const string& data, size_t& pos) {
+inline string DictionaryDecoder::decode(string_view data, size_t& pos) {
+    string result;
+    decodeInto(data, pos, result);
+    return result;
+}
+
+inline void DictionaryDecoder::decodeInto(string_view data, size_t& pos, string& out) {
     // e.g. "li1ee" (missing the leading 'd')
     if (pos >= data.size() || data[pos] != 'd') {
         throw invalid_argument("Invalid dictionary format");
     }
     pos++;
-    string result = "{";
+    out += '{';
     bool first = true;
     while (pos < data.size() && data[pos] != 'e') {
         if (!first) {
-            result += ", ";
+            out += ", ";
         }
-        result += "'" + StringDecoder::decode(data, pos) + "': ";
+        out += '\'';
+        StringDecoder::decodeInto(data, pos, out);
+        out += "': ";
         // e.g. "d3:cow" (key parsed, but the input ends before its value)
         if (pos >= data.size()) {
             throw invalid_argument("Invalid dictionary format");
         }
         char type = data[pos];
         if (type == 'i') {
-            result += to_string(IntegerDecoder::decode(data, pos));
+            IntegerDecoder::decodeInto(data, pos, out);
         } else if (type == 'l') {
-            result += ListDecoder::decode(data, pos);
+            ListDecoder::decodeInto(data, pos, out);
         } else if (type == 'd') {
-            result += decode(data, pos);
+            decodeInto(data, pos, out);
         } else {
-            result += "'" + StringDecoder::decode(data, pos) + "'";
+            out += '\'';
+            StringDecoder::decodeInto(data, pos, out);
+            out += '\'';
         }
         first = false;
     }
@@ -66,6 +79,5 @@ inline string DictionaryDecoder::decode(const string& data, size_t& pos) {
         throw invalid_argument("Invalid dictionary format");
     }
     pos++;
-    result += "}";
-    return result;
+    out += '}';
 }

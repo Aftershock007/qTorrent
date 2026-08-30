@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 
 using namespace std;
 
@@ -18,9 +19,11 @@ public:
     // 5:hello                  -> 'hello'                      StringDecoder
     // l3:abci7ee               -> ['abc', 7]                   ListDecoder
     // d3:cow3:moo3:numi5ee     -> {'cow': 'moo', 'num': 5}     DictionaryDecoder
-    static string decode(const string& data, size_t& pos);
+    static string decode(string_view data, size_t& pos);
 
-    static bool isValidBencodeList(const string& data, size_t pos) {
+    static void decodeInto(string_view data, size_t& pos, string& out);
+
+    static bool isValidBencodeList(string_view data, size_t pos) {
         try {
             decode(data, pos);
             return true;
@@ -32,27 +35,35 @@ public:
 
 #include "DictionaryDecoder.h"
 
-inline string ListDecoder::decode(const string& data, size_t& pos) {
+inline string ListDecoder::decode(string_view data, size_t& pos) {
+    string result;
+    decodeInto(data, pos, result);
+    return result;
+}
+
+inline void ListDecoder::decodeInto(string_view data, size_t& pos, string& out) {
     // e.g. "i42e" or "d3:cow3:mooe" (missing the leading 'l')
     if (pos >= data.size() || data[pos] != 'l') {
         throw invalid_argument("Invalid list format");
     }
     pos++;
-    string result = "[";
+    out += '[';
     bool first = true;
     while (pos < data.size() && data[pos] != 'e') {
         if (!first) {
-            result += ", ";
+            out += ", ";
         }
         char type = data[pos];
         if (type == 'i') {
-            result += to_string(IntegerDecoder::decode(data, pos));
+            IntegerDecoder::decodeInto(data, pos, out);
         } else if (type == 'l') {
-            result += decode(data, pos);
+            decodeInto(data, pos, out);
         } else if (type == 'd') {
-            result += DictionaryDecoder::decode(data, pos);
+            DictionaryDecoder::decodeInto(data, pos, out);
         } else {
-            result += "'" + StringDecoder::decode(data, pos) + "'";
+            out += '\'';
+            StringDecoder::decodeInto(data, pos, out);
+            out += '\'';
         }
         first = false;
     }
@@ -61,6 +72,5 @@ inline string ListDecoder::decode(const string& data, size_t& pos) {
         throw invalid_argument("Invalid list format");
     }
     pos++;
-    result += "]";
-    return result;
+    out += ']';
 }

@@ -1,22 +1,24 @@
 #pragma once
 
+#include <charconv>
 #include <cstddef>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 
 using namespace std;
 
 class IntegerDecoder {
 public:
     // "i42e"   -> 42
-    static long long decode(const string& data, size_t& pos) {
+    static long long decode(string_view data, size_t& pos) {
         // e.g. "42e" or "" (missing the leading 'i')
         if (pos >= data.size() || data[pos] != 'i') {
             throw invalid_argument("Invalid integer format");
         }
         size_t end = data.find('e', pos);
         // e.g. "i42" (no closing 'e')
-        if (end == string::npos) {
+        if (end == string_view::npos) {
             throw invalid_argument("Invalid integer format");
         }
         size_t i = pos + 1;
@@ -47,7 +49,14 @@ public:
         return isNegative ? -value : value;
     }
 
-    static bool isValidBencodeInteger(const string& data, size_t pos) {
+    static void decodeInto(string_view data, size_t& pos, string& out) {
+        long long value = decode(data, pos);
+        char digits[24];
+        auto written = to_chars(digits, digits + sizeof(digits), value);
+        out.append(digits, written.ptr);
+    }
+
+    static bool isValidBencodeInteger(string_view data, size_t pos) {
         try {
             decode(data, pos);
             return true;
