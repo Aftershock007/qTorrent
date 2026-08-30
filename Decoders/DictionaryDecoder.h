@@ -6,7 +6,6 @@
 #include <cstddef>
 #include <stdexcept>
 #include <string>
-#include <string_view>
 
 using namespace std;
 
@@ -19,13 +18,11 @@ public:
     //   'name'   3:bob                                 -> 'bob'                                        StringDecoder
     //   'files'  l3:abci7ee                            -> ['abc', 7]                                   ListDecoder
     //   'info'   d3:sha3:abc4:tagsl1:ai2ee3:numi9ee    -> {'sha': 'abc', 'tags': ['a', 2], 'num': 9}   DictionaryDecoder
-    static string decode(string_view data, size_t& pos);
+    static string decode(const string& bencoded, size_t& position);
 
-    static void decodeInto(string_view data, size_t& pos, string& out);
-
-    static bool isValidBencodeDictionary(string_view data, size_t pos) {
+    static bool isValidBencodeDictionary(const string& bencoded, size_t position) {
         try {
-            decode(data, pos);
+            decode(bencoded, position);
             return true;
         } catch (const invalid_argument&) {
             return false;
@@ -33,51 +30,45 @@ public:
     }
 };
 
+// See the note in ListDecoder.h: the two decoders can contain each other, so each
+// includes the other after its own class is complete.
 #include "ListDecoder.h"
 
-inline string DictionaryDecoder::decode(string_view data, size_t& pos) {
-    string result;
-    decodeInto(data, pos, result);
-    return result;
-}
-
-inline void DictionaryDecoder::decodeInto(string_view data, size_t& pos, string& out) {
+inline string DictionaryDecoder::decode(const string& bencoded, size_t& position) {
     // e.g. "li1ee" (missing the leading 'd')
-    if (pos >= data.size() || data[pos] != 'd') {
+    if (position >= bencoded.size() || bencoded[position] != 'd') {
         throw invalid_argument("Invalid dictionary format");
     }
-    pos++;
-    out += '{';
-    bool first = true;
-    while (pos < data.size() && data[pos] != 'e') {
-        if (!first) {
-            out += ", ";
+    position++;
+    string result = "{";
+    bool isFirstEntry = true;
+    while (position < bencoded.size() && bencoded[position] != 'e') {
+        if (!isFirstEntry) {
+            result += ", ";
         }
-        out += '\'';
-        StringDecoder::decodeInto(data, pos, out);
-        out += "': ";
+        // A key is always a bencoded string.
+        result += "'" + StringDecoder::decode(bencoded, position) + "': ";
         // e.g. "d3:cow" (key parsed, but the input ends before its value)
-        if (pos >= data.size()) {
+        if (position >= bencoded.size()) {
             throw invalid_argument("Invalid dictionary format");
         }
-        char type = data[pos];
-        if (type == 'i') {
-            IntegerDecoder::decodeInto(data, pos, out);
-        } else if (type == 'l') {
-            ListDecoder::decodeInto(data, pos, out);
-        } else if (type == 'd') {
-            decodeInto(data, pos, out);
+        char valueType = bencoded[position];
+        if (valueType == 'i') {
+            result += to_string(IntegerDecoder::decode(bencoded, position));
+        } else if (valueType == 'l') {
+            result += ListDecoder::decode(bencoded, position);
+        } else if (valueType == 'd') {
+            result += decode(bencoded, position);
         } else {
-            out += '\'';
-            StringDecoder::decodeInto(data, pos, out);
-            out += '\'';
+            result += "'" + StringDecoder::decode(bencoded, position) + "'";
         }
-        first = false;
+        isFirstEntry = false;
     }
     // e.g. "d3:cow3:moo" (ran off the end before the closing 'e')
-    if (pos >= data.size()) {
+    if (position >= bencoded.size()) {
         throw invalid_argument("Invalid dictionary format");
     }
-    pos++;
-    out += '}';
+    position++;
+    result += "}";
+    return result;
 }

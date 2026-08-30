@@ -6,7 +6,6 @@
 #include <cstddef>
 #include <stdexcept>
 #include <string>
-#include <string_view>
 
 using namespace std;
 
@@ -19,13 +18,11 @@ public:
     // 5:hello                  -> 'hello'                      StringDecoder
     // l3:abci7ee               -> ['abc', 7]                   ListDecoder
     // d3:cow3:moo3:numi5ee     -> {'cow': 'moo', 'num': 5}     DictionaryDecoder
-    static string decode(string_view data, size_t& pos);
+    static string decode(const string& bencoded, size_t& position);
 
-    static void decodeInto(string_view data, size_t& pos, string& out);
-
-    static bool isValidBencodeList(string_view data, size_t pos) {
+    static bool isValidBencodeList(const string& bencoded, size_t position) {
         try {
-            decode(data, pos);
+            decode(bencoded, position);
             return true;
         } catch (const invalid_argument&) {
             return false;
@@ -35,42 +32,35 @@ public:
 
 #include "DictionaryDecoder.h"
 
-inline string ListDecoder::decode(string_view data, size_t& pos) {
-    string result;
-    decodeInto(data, pos, result);
-    return result;
-}
-
-inline void ListDecoder::decodeInto(string_view data, size_t& pos, string& out) {
+inline string ListDecoder::decode(const string& bencoded, size_t& position) {
     // e.g. "i42e" or "d3:cow3:mooe" (missing the leading 'l')
-    if (pos >= data.size() || data[pos] != 'l') {
+    if (position >= bencoded.size() || bencoded[position] != 'l') {
         throw invalid_argument("Invalid list format");
     }
-    pos++;
-    out += '[';
-    bool first = true;
-    while (pos < data.size() && data[pos] != 'e') {
-        if (!first) {
-            out += ", ";
+    position++;
+    string result = "[";
+    bool isFirstItem = true;
+    while (position < bencoded.size() && bencoded[position] != 'e') {
+        if (!isFirstItem) {
+            result += ", ";
         }
-        char type = data[pos];
-        if (type == 'i') {
-            IntegerDecoder::decodeInto(data, pos, out);
-        } else if (type == 'l') {
-            decodeInto(data, pos, out);
-        } else if (type == 'd') {
-            DictionaryDecoder::decodeInto(data, pos, out);
+        char valueType = bencoded[position];
+        if (valueType == 'i') {
+            result += to_string(IntegerDecoder::decode(bencoded, position));
+        } else if (valueType == 'l') {
+            result += decode(bencoded, position);
+        } else if (valueType == 'd') {
+            result += DictionaryDecoder::decode(bencoded, position);
         } else {
-            out += '\'';
-            StringDecoder::decodeInto(data, pos, out);
-            out += '\'';
+            result += "'" + StringDecoder::decode(bencoded, position) + "'";
         }
-        first = false;
+        isFirstItem = false;
     }
     // e.g. "li1ei2e" (ran off the end before the closing 'e')
-    if (pos >= data.size()) {
+    if (position >= bencoded.size()) {
         throw invalid_argument("Invalid list format");
     }
-    pos++;
-    out += ']';
+    position++;
+    result += "]";
+    return result;
 }

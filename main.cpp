@@ -5,7 +5,6 @@
 #include <map>
 #include <stdexcept>
 #include <string>
-#include <string_view>
 
 #include "Decoders/DictionaryDecoder.h"
 #include "Decoders/IntegerDecoder.h"
@@ -18,125 +17,116 @@
 
 using namespace std;
 
-static void skipSpaces(string_view data, size_t& pos) {
-    while (pos < data.size() && isspace((unsigned char)data[pos])) {
-        pos++;
+static void skipWhitespace(const string& text, size_t& position) {
+    while (position < text.size() && isspace((unsigned char)text[position])) {
+        position++;
     }
 }
 
-static string readQuoted(string_view data, size_t& pos) {
-    if (pos >= data.size() || data[pos] != '"') {
+static string readQuotedString(const string& text, size_t& position) {
+    if (position >= text.size() || text[position] != '"') {
         throw invalid_argument("Expected a quoted string");
     }
-    pos++;
+    position++;
     string result;
-    while (pos < data.size() && data[pos] != '"') {
+    while (position < text.size() && text[position] != '"') {
         // "co\"w" -> co"w
-        if (data[pos] == '\\' && pos + 1 < data.size()) {
-            pos++;
+        if (text[position] == '\\' && position + 1 < text.size()) {
+            position++;
         }
-        result += data[pos];
-        pos++;
+        result += text[position];
+        position++;
     }
-    if (pos >= data.size()) {
+    if (position >= text.size()) {
         throw invalid_argument("Unterminated string");
     }
-    pos++;
+    position++;
     return result;
 }
 
-static string encode(string_view data, size_t& pos) {
-    skipSpaces(data, pos);
-    if (pos >= data.size()) {
+static string encodeValue(const string& text, size_t& position) {
+    skipWhitespace(text, position);
+    if (position >= text.size()) {
         throw invalid_argument("Expected a value");
     }
-    if (data[pos] == '[') {
-        pos++;
-        string items;
-        skipSpaces(data, pos);
-        while (pos < data.size() && data[pos] != ']') {
-            items += encode(data, pos);
-            skipSpaces(data, pos);
-            if (pos < data.size() && data[pos] == ',') {
-                pos++;
+    if (text[position] == '[') {
+        position++;
+        string encodedItems;
+        skipWhitespace(text, position);
+        while (position < text.size() && text[position] != ']') {
+            encodedItems += encodeValue(text, position);
+            skipWhitespace(text, position);
+            if (position < text.size() && text[position] == ',') {
+                position++;
             }
-            skipSpaces(data, pos);
+            skipWhitespace(text, position);
         }
-        if (pos >= data.size()) {
+        if (position >= text.size()) {
             throw invalid_argument("Unterminated list");
         }
-        pos++;
-        return ListEncoder::encode(items);
+        position++;
+        return ListEncoder::encode(encodedItems);
     }
-    if (data[pos] == '{') {
-        pos++;
-        map<string, string> entries;
-        skipSpaces(data, pos);
-        while (pos < data.size() && data[pos] != '}') {
-            string key = readQuoted(data, pos);
-            skipSpaces(data, pos);
-            if (pos >= data.size() || data[pos] != ':') {
+    if (text[position] == '{') {
+        position++;
+        map<string, string> encodedEntries;
+        skipWhitespace(text, position);
+        while (position < text.size() && text[position] != '}') {
+            string key = readQuotedString(text, position);
+            skipWhitespace(text, position);
+            if (position >= text.size() || text[position] != ':') {
                 throw invalid_argument("Expected ':' after a dictionary key");
             }
-            pos++;
-            entries[key] = encode(data, pos);
-            skipSpaces(data, pos);
-            if (pos < data.size() && data[pos] == ',') {
-                pos++;
+            position++;
+            encodedEntries[key] = encodeValue(text, position);
+            skipWhitespace(text, position);
+            if (position < text.size() && text[position] == ',') {
+                position++;
             }
-            skipSpaces(data, pos);
+            skipWhitespace(text, position);
         }
-        if (pos >= data.size()) {
+        if (position >= text.size()) {
             throw invalid_argument("Unterminated dictionary");
         }
-        pos++;
-        return DictionaryEncoder::encode(entries);
+        position++;
+        return DictionaryEncoder::encode(encodedEntries);
     }
-    if (data[pos] == '"') {
-        return StringEncoder::encode(readQuoted(data, pos));
+    if (text[position] == '"') {
+        return StringEncoder::encode(readQuotedString(text, position));
     }
-    size_t start = pos;
-    if (data[pos] == '-' || data[pos] == '+') {
-        pos++;
+    size_t numberStart = position;
+    if (text[position] == '-' || text[position] == '+') {
+        position++;
     }
-    while (pos < data.size() && isdigit((unsigned char)data[pos])) {
-        pos++;
+    while (position < text.size() && isdigit((unsigned char)text[position])) {
+        position++;
     }
-    if (pos == start || (pos == start + 1 && !isdigit((unsigned char)data[start]))) {
+    if (position == numberStart ||
+        (position == numberStart + 1 && !isdigit((unsigned char)text[numberStart]))) {
         throw invalid_argument("Expected a value");
     }
-    return IntegerEncoder::encode(stoll(string(data.substr(start, pos - start))));
+    return IntegerEncoder::encode(stoll(text.substr(numberStart, position - numberStart)));
 }
 
-static void decode(string_view data, string& out) {
-    if (data.empty()) {
+static string decodeValue(const string& bencoded) {
+    if (bencoded.empty()) {
         throw invalid_argument("Nothing to decode");
     }
-    size_t pos = 0;
-    switch (data[0]) {
+    size_t position = 0;
+    switch (bencoded[0]) {
         case 'i':
-            IntegerDecoder::decodeInto(data, pos, out);
-            break;
+            return to_string(IntegerDecoder::decode(bencoded, position));
         case 'l':
-            ListDecoder::decodeInto(data, pos, out);
-            break;
+            return ListDecoder::decode(bencoded, position);
         case 'd':
-            DictionaryDecoder::decodeInto(data, pos, out);
-            break;
+            return DictionaryDecoder::decode(bencoded, position);
         default:
-            out += '\'';
-            StringDecoder::decodeInto(data, pos, out);
-            out += '\'';
-            break;
+            return "'" + StringDecoder::decode(bencoded, position) + "'";
     }
 }
 
 int main() {
-    ios::sync_with_stdio(false);
-    cin.tie(nullptr);
-
     string line;
-    string out;
     while (getline(cin, line)) {
         if (!line.empty() && line.back() == '\r') {
             line.pop_back();
@@ -144,28 +134,24 @@ int main() {
         if (line.empty()) {
             continue;
         }
-        string_view input(line);
-        size_t space = input.find(' ');
-        string_view command = input.substr(0, space);
-        string_view rest = space == string_view::npos ? string_view() : input.substr(space + 1);
+        size_t spacePosition = line.find(' ');
+        string command = line.substr(0, spacePosition);
+        string argument = spacePosition == string::npos ? "" : line.substr(spacePosition + 1);
         try {
             if (command == "DECODE") {
-                out.clear();
-                out.reserve(rest.size() + 16);
-                decode(rest, out);
-                cout << out << "\n";
+                cout << decodeValue(argument) << "\n";
             } else if (command == "ENCODE") {
-                size_t typeEnd = rest.find(' ');
-                string_view type = rest.substr(0, typeEnd);
-                string_view value =
-                    typeEnd == string_view::npos ? string_view() : rest.substr(typeEnd + 1);
-                if (type == "int") {
-                    cout << IntegerEncoder::encode(stoll(string(value))) << "\n";
-                } else if (type == "str") {
-                    cout << StringEncoder::encode(string(value)) << "\n";
+                size_t typeEndPosition = argument.find(' ');
+                string valueType = argument.substr(0, typeEndPosition);
+                string value =
+                    typeEndPosition == string::npos ? "" : argument.substr(typeEndPosition + 1);
+                if (valueType == "int") {
+                    cout << IntegerEncoder::encode(stoll(value)) << "\n";
+                } else if (valueType == "str") {
+                    cout << StringEncoder::encode(value) << "\n";
                 } else {
-                    size_t pos = 0;
-                    cout << encode(value, pos) << "\n";
+                    size_t position = 0;
+                    cout << encodeValue(value, position) << "\n";
                 }
             } else {
                 cerr << "unknown command: " << command << "\n";

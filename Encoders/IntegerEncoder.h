@@ -6,7 +6,7 @@ using namespace std;
 
 class IntegerEncoder {
 public:
-    static string encode(const long long& data) {
-        return "i" + to_string(data) + "e";
+    static string encode(long long number) {
+        return "i" + to_string(number) + "e";
     }
 };
