@@ -8,11 +8,14 @@ using namespace std;
 
 class IntegerDecoder {
 public:
+    // "i42e"   -> 42
     static long long decode(const string& data, size_t& pos) {
+        // e.g. "42e" or "" (missing the leading 'i')
         if (pos >= data.size() || data[pos] != 'i') {
             throw invalid_argument("Invalid integer format");
         }
         size_t end = data.find('e', pos);
+        // e.g. "i42" (no closing 'e')
         if (end == string::npos) {
             throw invalid_argument("Invalid integer format");
         }
@@ -22,14 +25,18 @@ public:
             isNegative = true;
             i++;
         }
+        // e.g. "ie" or "i-e" (no digits between the marker and 'e')
         if (i == end) {
             throw invalid_argument("Invalid integer format");
         }
+        // e.g. "i03e" (leading zero) or "i-0e" (negative zero).
+        // "i0e" is legal and must not be rejected here.
         if (data[i] == '0' && (end - i > 1 || isNegative)) {
             throw invalid_argument("Invalid integer format");
         }
         long long value = 0;
         while (i < end) {
+            // e.g. "i4a2e" (non-digit inside the number)
             if (data[i] < '0' || data[i] > '9') {
                 throw invalid_argument("Invalid integer format");
             }
