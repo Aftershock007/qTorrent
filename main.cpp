@@ -6,14 +6,15 @@
 #include <stdexcept>
 #include <string>
 
-#include "Decoders/DictionaryDecoder.h"
-#include "Decoders/IntegerDecoder.h"
-#include "Decoders/ListDecoder.h"
-#include "Decoders/StringDecoder.h"
-#include "Encoders/DictionaryEncoder.h"
-#include "Encoders/IntegerEncoder.h"
-#include "Encoders/ListEncoder.h"
-#include "Encoders/StringEncoder.h"
+#include "src/Decoders/DictionaryDecoder.h"
+#include "src/Decoders/IntegerDecoder.h"
+#include "src/Decoders/ListDecoder.h"
+#include "src/Decoders/StringDecoder.h"
+#include "src/Encoders/DictionaryEncoder.h"
+#include "src/Encoders/IntegerEncoder.h"
+#include "src/Encoders/ListEncoder.h"
+#include "src/Encoders/StringEncoder.h"
+#include "src/Hashers/Sha1Hasher.h"
 
 using namespace std;
 
@@ -153,6 +154,8 @@ int main() {
                     size_t position = 0;
                     cout << encodeValue(value, position) << "\n";
                 }
+            } else if (line[0] == 'd') {
+                cout << Sha1Hasher::hexDigest(line) << "\n";
             } else {
                 cerr << "unknown command: " << command << "\n";
             }
