@@ -15,6 +15,7 @@
 #include "src/Encoders/ListEncoder.h"
 #include "src/Encoders/StringEncoder.h"
 #include "src/Hashers/Sha1Hasher.h"
+#include "src/Magnet/MagnetUriParser.h"
 
 using namespace std;
 
@@ -31,7 +32,6 @@ static string readQuotedString(const string& text, size_t& position) {
     position++;
     string result;
     while (position < text.size() && text[position] != '"') {
-        // "co\"w" -> co"w
         if (text[position] == '\\' && position + 1 < text.size()) {
             position++;
         }
@@ -126,6 +126,29 @@ static string decodeValue(const string& bencoded) {
     }
 }
 
+static string valueOrNone(const string& value) {
+    return value.empty() ? "(none)" : value;
+}
+
+static string describeMagnet(const string& uri) {
+    MagnetUri magnet = MagnetUriParser::parse(uri);
+    if (!magnet.isBtih) {
+        return "ERR not a btih magnet";
+    }
+    string trackers;
+    for (size_t index = 0; index < magnet.trackers.size(); index++) {
+        if (index > 0) {
+            trackers += ",";
+        }
+        trackers += magnet.trackers[index];
+    }
+    string result = "infohash=" + magnet.infoHash + "\n";
+    result += "display_name=" + valueOrNone(magnet.displayName) + "\n";
+    result += "trackers=" + valueOrNone(trackers) + "\n";
+    result += "length=" + valueOrNone(magnet.length);
+    return result;
+}
+
 int main() {
     string line;
     while (getline(cin, line)) {
@@ -154,6 +177,8 @@ int main() {
                     size_t position = 0;
                     cout << encodeValue(value, position) << "\n";
                 }
+            } else if (line.substr(0, 7) == "magnet:") {
+                cout << describeMagnet(line) << "\n";
             } else if (line[0] == 'd') {
                 cout << Sha1Hasher::hexDigest(line) << "\n";
             } else {

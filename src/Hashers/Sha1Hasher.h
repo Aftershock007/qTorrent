@@ -25,7 +25,6 @@ class Sha1Hasher {
     }
 
 public:
-    // "abc" -> a9993e364706816aba3e25717850c26c9cd0d89d
     static string hexDigest(const string& data) {
         uint32_t hash[5] = {0x67452301, 0xEFCDAB89, 0x98BADCFE, 0x10325476, 0xC3D2E1F0};
         string message = pad(data);
